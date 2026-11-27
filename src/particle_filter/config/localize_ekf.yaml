@@ -14,7 +14,7 @@ particle_filter:
     odometry_topic: '/zed2/zed_node/odom'
     # range data downsampling
     angle_step: 12
-    max_particles: 4000
+    max_particles: 2000
     squash_factor: 2.2
     # visualization
     viz: 0                         # visualization off on the car (CPU)
