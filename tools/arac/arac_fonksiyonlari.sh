@@ -78,7 +78,7 @@ kaydet() {
     /scan /zed2/zed_node/odom /initialpose /pf/pose/odom /localization/odom /localization/pose_with_cov \
     /localization/ekf/debug /localization/twist_with_cov /zed2/zed_node/imu/data /sensors/core \
     /commands/motor/speed /commands/servo/position /target_speed /path /selected_path /joy \
-    /paper/state /paper/telemetry /diagnostics /tf /tf_static /rosout
+    /paper/state /paper/telemetry /mpc/state /diagnostics /tf /tf_static /rosout
   trap - INT
   echo "=== $isim kontrol ==="
   local info bad=0 t n
