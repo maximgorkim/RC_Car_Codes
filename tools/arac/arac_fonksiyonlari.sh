@@ -3,6 +3,7 @@
 #   internet            : race_car hotspot otomatik baglanmasini kapat + "eduroam 1"e baglan (sudo sifresi sorar)
 #   arac [yontem]       : tum stack'i tek tmux oturumunda sirayla ac (arac_baslat.sh)
 #   arac_durdur         : her seyi sondan basa Ctrl+C ile kapat
+#   zed_yeniden         : SADECE ZED'i kapat-ac (kablo kopunca), IMU gelene kadar bekler
 #   kontrol             : topic frekanslarini bir kez yazdir
 #   kontrolcu Y [arg..] : paper_controllers node'u (Y = pp | pp_tuned | mpc | irl | xqc | sac), pf_mode:=scan_sync + input log
 #   kaydet ISIM         : bag kaydi (/scan dahil, best_effort QoS); Ctrl+C ile durunca mesaj sayilarini kontrol eder
@@ -13,6 +14,7 @@ ARAC_TOOLS="$ARAC_DIR/tools/arac"
 alias internet='sudo nmcli connection modify race_car connection.autoconnect no && sudo nmcli connection up "eduroam 1"'
 alias arac='bash "$ARAC_TOOLS/arac_baslat.sh"'
 alias arac_durdur='bash "$ARAC_TOOLS/arac_baslat.sh" durdur'
+alias zed_yeniden='bash "$ARAC_TOOLS/arac_baslat.sh" zed'
 
 arac_source() {   # arac stack'i + paper_ws
   source "$ARAC_DIR/install/setup.bash"

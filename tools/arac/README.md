@@ -11,6 +11,7 @@ ssh arac            # (lab PC'de ~/.ssh/config ve anahtar kuruluysa sifre sormaz
 internet            # sadece internet lazimsa (git pull / apt)
 arac mpc            # tum stack sirayla; node ve kayit penceresinde komut YAZILI gelir, Enter'a sen basarsin
 arac_durdur         # hepsini kapat
+zed_yeniden         # ZED kablosu koptuysa: sadece ZED'i kapat-ac, IMU'yu bekle (digerlerine dokunmaz)
 ```
 Pencereler: 0 kontrol, 1 surucu, 2 zed, 3 pf, 4 ekf, 5 oto, 6 node, 7 kayit. Gecis: Ctrl+b numara. Ctrl+b d = birak
 (her sey calismaya devam eder; `arac` ile geri don). Bir parca coktuyse o pencerede yukari ok + Enter.
