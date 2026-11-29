@@ -4,7 +4,7 @@
 #   arac [yontem]       : tum stack'i tek tmux oturumunda sirayla ac (arac_baslat.sh)
 #   arac_durdur         : her seyi sondan basa Ctrl+C ile kapat
 #   kontrol             : topic frekanslarini bir kez yazdir
-#   kontrolcu Y [arg..] : paper_controllers node'u (Y = pp | mpc | irl | xqc | sac), pf_mode:=scan_sync + input log
+#   kontrolcu Y [arg..] : paper_controllers node'u (Y = pp | pp_tuned | mpc | irl | xqc | sac), pf_mode:=scan_sync + input log
 #   kaydet ISIM         : bag kaydi (/scan dahil, best_effort QoS); Ctrl+C ile durunca mesaj sayilarini kontrol eder
 
 ARAC_DIR=${ARAC_DIR:-$HOME/rc_gorkem/RC_Car_Codes}
@@ -43,10 +43,11 @@ PY
 }
 
 kontrolcu() {
-  local y=${1:?"yontem: pp | mpc | irl | xqc | sac"}; shift
-  local m=()
+  local y=${1:?"yontem: pp | pp_tuned | mpc | irl | xqc | sac"}; shift
+  local m=() meth
   case "$y" in
     pp|mpc) ;;                                        # model verme (Foxy model:='' kabul etmiyor)
+    pp_tuned) m=(pp_params_file:=third_party/pure_pursuit/config/params_tuned.yaml) ;;   # SIL'de ayarli PP (29 Kasim)
     irl) m=(model:=irl_from_pp.pcw) ;;
     xqc) m=(model:=xqc_single_DR0_seed4.pcw) ;;
     sac) m=(model:=sac_single_DR0_seed5.pcw) ;;
@@ -54,7 +55,8 @@ kontrolcu() {
   esac
   mkdir -p "$HOME/paper_logs"
   echo ">>> Acilista GOR: 'pf_mode: scan_sync', 'input log: ...', 'path: 1491 points ... closed'. Arm: 0 tusu, kisa bas-birak."
-  ros2 launch paper_controllers paper_controller.launch.py method:="$y" "${m[@]}" pf_mode:=scan_sync \
+  meth=$y; [ "$y" = pp_tuned ] && meth=pp
+  ros2 launch paper_controllers paper_controller.launch.py method:="$meth" "${m[@]}" pf_mode:=scan_sync \
     input_log_dir:="$HOME/paper_logs" "$@"
 }
 
