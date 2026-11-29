@@ -15,7 +15,7 @@
 //   ctrl=ekf|pf (ekf)          what the MPC uses: the EKF output or the PF pose directly
 //   pf=old|scan (old)          PF timing: old = stamped at publication, ~0.2 s late, 8.4 Hz;
 //                              scan = stamped with the scan time, 9.7 Hz, ~95 ms late
-//   speed=1.5 laps=3 seed=1 t_end=600
+//   speed=1.5 laps=3 seed=1 t_end=600 start_s=5 (start pose arc length [m])
 //   gyro_bias=0.0 gyro_bias_rw=0.0     rad/s initial bias, rad/s/sqrt(s) random walk
 //   trim=0.0                   rad steering trim the controller does not know
 //   kus=0.0                    understeer: yaw rate = v tan(d) / (L (1 + kus v^2))
@@ -25,6 +25,7 @@
 //   plant=kin|dyn (kin)        kin: the identified kinematic car (never slides); dyn: single-track
 //                              model with Fiala tyres, friction circle at the driven rear axle
 //   mu=1.0 mu_wet=0.4          friction coefficient; mu_wet on the path stretch wet_s0..wet_s1 [m]
+//   mu_front=1.0               front/rear friction ratio (0.7: the car plows at the limit like the real one)
 //   mass=4.0 iz=0.055          kg, kg m^2 (assumed: F1TENTH-like, not identified on this car)
 //   pf_pos_extra=0.04          s the PF position is older than its heading (car_like.json; the
 //                              2026-10-05 bags fit 0 better, see ekf_replay pose_position_delay)
@@ -152,6 +153,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   const double speed = num("speed", 1.5), laps = num("laps", 3), t_end = num("t_end", 600);
+  const double start_s = num("start_s", 5.0);  // arc length of the start pose [m]
   const unsigned seed = static_cast<unsigned>(num("seed", 1));
   const double gyro_bias0 = num("gyro_bias", 0.0), gyro_bias_rw = num("gyro_bias_rw", 0.0);
   const double trim = num("trim", 0.0), kus = num("kus", 0.0), wheel_slip = num("wheel_slip", 0.0);
@@ -167,6 +169,9 @@ int main(int argc, char** argv) {
   const double wet_s0 = num("wet_s0", -1.0), wet_s1 = num("wet_s1", -1.0);  // wet stretch of the path [m]
   const double car_mass = num("mass", 4.0), car_iz = num("iz", 0.055);
   double tyre_cs = 1.0;  // scale of the tyre cornering stiffness (assumed values: test both ways)
+  double mu_front = 1.0;  // front friction limit / rear (<1: the front saturates first = plows, as the car on the
+                          // lab floor 2026-11: yaw rate below the model only at the limit, ~0.27-0.30 g);
+                          // the cornering stiffness is not scaled (linear range as the dry tyre)
   const double pf_noise = num("pf_noise", 1.0);  // scale of every PF pose error (0 = perfect pose)
   const double pf_pos_extra = num("pf_pos_extra", 0.04);  // s position older than heading (car_like.json)
   const double glitch_rate = num("glitch_rate", 0.0), glitch_m = num("glitch_m", 0.5);
@@ -229,7 +234,7 @@ int main(int argc, char** argv) {
       {"mpc.recovery_lat", &cp.recovery_lat}, {"mpc.recovery_psi", &cp.recovery_psi}, {"mpc.recovery_drate", &cp.recovery_drate},
       {"mpc.recovery_hold", &cp.recovery_hold}, {"mpc.recovery_tau", &cp.recovery_tau},
       {"mpc.env_weight", &cp.mpc.env_weight}, {"mpc.env_factor", &cp.mpc.env_factor}, {"mpc.understeer", &cp.model.understeer}, {"mpc.yaw_map_bin", &cp.yaw_map_bin}, {"mpc.yaw_map_gain", &cp.yaw_map_gain}, {"mpc.understeer_tau", &cp.understeer_tau},
-      {"tyre_cs", &tyre_cs}, {"mpc.horizon", &mpc_horizon}, {"mpc.speed_cmd_per_mps", &speed_cmd_per_mps},
+      {"tyre_cs", &tyre_cs}, {"mu_front", &mu_front}, {"mpc.horizon", &mpc_horizon}, {"mpc.speed_cmd_per_mps", &speed_cmd_per_mps},
   };
   for (auto it = kv.begin(); it != kv.end();) {
     auto k = keys.find(it->first);
@@ -272,8 +277,8 @@ int main(int argc, char** argv) {
 
   // ------------------------------------------------------------------ plant state (rear axle)
   double x, y, psi;
-  truth.point_at(5.0, x, y);
-  psi = truth.psi_at(5.0);
+  truth.point_at(start_s, x, y);
+  psi = truth.psi_at(start_s);
   x -= A * std::cos(psi);
   y -= A * std::sin(psi);
   Delayed steer(0.05, 0.04, 1.0), spd(0.18, 0.25, 1.005);
@@ -410,7 +415,7 @@ int main(int argc, char** argv) {
       v_wheel = spd.x;
       const double vxs = std::max(dvx, 0.5);
       const double kappa = (v_wheel - dvx) / vxs;
-      const double fr_max = mu_now * Fzr, ff_max = mu_now * Fzf;
+      const double fr_max = mu_now * Fzr, ff_max = mu_now * mu_front * Fzf;
       const double fx = std::clamp(20.0 * Fzr * kappa, -fr_max, fr_max);
       const double fyr_max = std::sqrt(std::max(0.0, fr_max * fr_max - fx * fx));
       const double af = delta - std::atan2(dvy + lf * dr, vxs), ar = -std::atan2(dvy - lr * dr, vxs);
