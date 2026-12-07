@@ -53,6 +53,12 @@ def setup(context):
         value = LaunchConfiguration(name).perform(context)
         if value:
             over[name] = float(value)
+    # constant speed reference instead of /target_speed (whose generator stays at <= ~1.3 m/s);
+    # v_max follows it unless given. Curves are still slowed down by a_lat_max.
+    target = LaunchConfiguration("target_speed").perform(context)
+    if target:
+        over["fixed_target_speed"] = float(target)
+        over.setdefault("v_max", float(target))
     path_topic = LaunchConfiguration("path_topic").perform(context)
     if path_topic:
         over["path_topic"] = path_topic
@@ -84,5 +90,7 @@ def generate_launch_description():
         DeclareLaunchArgument("v_max", default_value="", description="m/s, override the config's speed limit"),
         DeclareLaunchArgument("a_lat_max", default_value="",
                               description="m/s^2, override the curve speed cap sqrt(a_lat_max/|kappa|)"),
+        DeclareLaunchArgument("target_speed", default_value="",
+                              description="m/s, constant speed reference instead of /target_speed (v_max follows)"),
         OpaqueFunction(function=setup),
     ])

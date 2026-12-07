@@ -65,6 +65,9 @@ class MpcNode : public rclcpp::Node {
     joy_cooldown_ = D("joy_cooldown", 0.5);
     odom_timeout_ = D("odom_timeout", 0.5);
     speed_timeout_ = D("target_speed_timeout", 1.0);
+    // > 0: constant speed reference [m/s] instead of target_speed_topic (experiments at a set speed;
+    // the MPC still slows down for curves by a_lat_max and v_max). 0 = off (default, the topic).
+    fixed_target_speed_ = D("fixed_target_speed", 0.0);
 
     ControllerParams p;
     p.model.wheelbase = D("model.wheelbase", p.model.wheelbase);
@@ -180,6 +183,12 @@ class MpcNode : public rclcpp::Node {
                 "speed_cmd_per_mps %.1f, servo_per_rad %.3f, arming %s",
                 m.horizon, m.dt, m.speed_delay_steps, m.delta_lo, m.delta_hi, speed_cmd_per_mps_, servo_per_rad_,
                 require_arming_ ? "joystick" : "off");
+    if (fixed_target_speed_ > 0.0)
+      RCLCPP_INFO(get_logger(), "speed: reference FIXED %.2f m/s (target_speed_topic ignored), v_max %.2f m/s, a_lat_max %.2f m/s^2",
+                  fixed_target_speed_, m.v_max, m.a_lat_max);
+    else
+      RCLCPP_INFO(get_logger(), "speed: reference %s, v_max %.2f m/s, a_lat_max %.2f m/s^2", speed_topic.c_str(), m.v_max,
+                  m.a_lat_max);
   }
 
  private:
@@ -249,7 +258,8 @@ class MpcNode : public rclcpp::Node {
                      path_frame_.c_str(), msg->header.frame_id.c_str());
     }
     if (last_step_ > 0.0 && t_arr - last_step_ < 0.9 * control_period_) return;  // decimate to the control period
-    const bool ready = armed_ && ctrl_->has_path() && have_v_ref_ && age(v_ref_wall_) < speed_timeout_ && have_speed_ &&
+    const bool fixed = fixed_target_speed_ > 0.0;
+    const bool ready = armed_ && ctrl_->has_path() && (fixed || (have_v_ref_ && age(v_ref_wall_) < speed_timeout_)) && have_speed_ &&
                        age(speed_wall_) < odom_timeout_;
     if (!ready) {
       last_step_ = t_arr;
@@ -259,7 +269,7 @@ class MpcNode : public rclcpp::Node {
     last_step_ = t_arr;
     const auto& q = msg->pose.pose.orientation;
     const double yaw = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
-    const double v_ref = std::max(v_ref_, 0.0);  // the MPC bounds it by v_max and the lateral-acceleration cap
+    const double v_ref = fixed ? fixed_target_speed_ : std::max(v_ref_, 0.0);  // the MPC bounds it by v_max and the lateral-acceleration cap
     const double pose_age = pose_latency_from_stamp_ ? std::clamp(t_arr - stamp, 0.0, 0.5) : 0.0;
     const ControlOutput o =
         ctrl_->on_pose(t_arr, msg->pose.pose.position.x, msg->pose.pose.position.y, yaw, v_ref, pose_age);
@@ -319,7 +329,7 @@ class MpcNode : public rclcpp::Node {
   bool require_arming_ = true, armed_ = false, pose_latency_from_stamp_ = false;
   int joy_button_ = 0;
   double joy_cooldown_ = 0.5, odom_timeout_ = 0.5, speed_timeout_ = 1.0, control_period_ = 0.1;
-  double v_ref_ = 0.0;
+  double v_ref_ = 0.0, fixed_target_speed_ = 0.0;
   bool have_v_ref_ = false, have_speed_ = false, have_odom_ = false, frames_checked_ = true;
   SteadyClock::time_point v_ref_wall_, speed_wall_, last_odom_wall_, last_toggle_;
   double last_step_ = -1.0;
