@@ -33,7 +33,7 @@ bekle() {
 if [ "${1:-}" = zed ]; then   # sadece ZED'i kapat-ac (kablo kopunca); digerlerine dokunmaz
   tmux has-session -t $S 2>/dev/null || { echo "arac oturumu yok"; exit 1; }
   # shellcheck disable=SC1090
-  source "$F" && arac_source
+  set +u; source "$F" && arac_source; set -u
   echo "ZED kapatiliyor..."
   tmux send-keys -t "$S:zed" C-c
   for i in $(seq 1 20); do
@@ -81,7 +81,7 @@ win() {
 
 
 # shellcheck disable=SC1090
-source "$F" && arac_source
+set +u; source "$F" && arac_source; set -u
 mkdir -p "$HOME/paper_logs" "$HOME/paper_bags"
 
 tmux new-session -d -s $S -n kontrol

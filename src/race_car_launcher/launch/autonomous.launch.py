@@ -1,5 +1,6 @@
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
 import os
@@ -14,6 +15,8 @@ def generate_launch_description():
 
 
     ld = LaunchDescription([
+        DeclareLaunchArgument('path_file', default_value='',
+                              description='new track CSV (absolute path); empty = old track (path_params.yaml)'),
         # -------------------------
         # CLASSIC CONTROLLER
         # -------------------------
@@ -29,7 +32,8 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(vref_dir, 'launch', 'path_pub_desired_speed_pub.launch.py')
-            )
+            ),
+            launch_arguments={'path_file': LaunchConfiguration('path_file')}.items()
         ),
 
         # # -------------------------

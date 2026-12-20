@@ -70,7 +70,10 @@ def generate_launch_description():
     # twist:=true. NOT yet checked on the car: run tools/deskew_check.py on a new bag first.
     deskew_la = DeclareLaunchArgument('deskew', default_value='false',
                                       description='true: deskew the scan with the motion source (scan_sync only)')
-    ld = LaunchDescription([localize_la, ekf_la, scan_sync_la, motion_noise_la, twist_la, deskew_la])
+    # map:=NAME -> maps/NAME.yaml instead of localize.yaml's map (e.g. map:=koridor_2 for the new track)
+    map_la = DeclareLaunchArgument('map', default_value=map_name,
+                                   description='map name in particle_filter/maps (default: localize.yaml map)')
+    ld = LaunchDescription([localize_la, ekf_la, scan_sync_la, motion_noise_la, twist_la, deskew_la, map_la])
 
     # nodes
     pf_node = Node(
@@ -86,7 +89,8 @@ def generate_launch_description():
         package='nav2_map_server',
         executable='map_server',
         name='map_server',
-        parameters=[{'yaml_filename': os.path.join(get_package_share_directory('particle_filter'), 'maps', map_name + '.yaml')},
+        parameters=[{'yaml_filename': [os.path.join(get_package_share_directory('particle_filter'), 'maps') + '/',
+                                       LaunchConfiguration('map'), '.yaml']},
                     {'topic': 'map'},
                     {'frame_id': 'odom'},
                     {'output': 'screen'},

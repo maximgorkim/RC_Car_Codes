@@ -9,7 +9,7 @@
 /**:
   ros__parameters:
     odom_topic: /pf/pose/odom
-    path_topic: /selected_path
+    path_topic: /path
     target_speed_topic: /target_speed
     joy_topic: /joy
     servo_topic: /commands/servo/position
