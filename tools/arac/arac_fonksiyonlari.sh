@@ -7,7 +7,8 @@
 #   kontrol             : topic frekanslarini bir kez yazdir
 #   kontrolcu Y [hiz] [arg..] : paper_controllers node'u (Y = pp | pp_tuned | mpc | irl | xqc | sac), pf_mode:=scan_sync + input log
 #                       kontrolcu mpc 3 [a_lat]: sabit hedef hiz 3, v_max 3, viraj a_lat_max (vars. 3.0); PP'de max_speed de
-#   kaydet ISIM         : bag kaydi (/scan dahil, best_effort QoS); Ctrl+C ile durunca mesaj sayilarini kontrol eder
+#   kaydet ISIM         : bag kaydi (/scan dahil, best_effort QoS); Ctrl+C ile durunca kayit_kontrol
+#   kayit_kontrol BAG   : kosu tipine gore (MPC / paper / joystick) gerekli topic sayisi + frekansi
 
 ARAC_DIR=${ARAC_DIR:-$HOME/rc_gorkem/RC_Car_Codes}
 ARAC_TOOLS="$ARAC_DIR/tools/arac"
@@ -35,6 +36,9 @@ kontrol() {
     printf '%-34s %s\n' "$t" "$(_hz $t)"
   done
   echo "Beklenen: /scan ~9.7, /sensors/core ~50, /joy >0, IMU ~60+, /pf/pose/odom ~9.7, /localization/odom 50, /target_speed >5"
+  # yol latched yayinlanir (Hz olcmez): yayinci sayisina bak. 15 Aralik'ta 3 kosu /path olmadan kaydedildi.
+  local yp; yp=$(ros2 topic info /path 2>/dev/null | grep -o 'Publisher count: [0-9]*' | awk '{print $3}')
+  if [ "${yp:-0}" -gt 0 ]; then echo "/path yayinci: $yp (OK)"; else echo "!!! /path YAYINCISI YOK: T5 (yol) acik mi? MPC bu halde SURMEZ."; fi
   timeout 5 python3 - <<'PY' 2>/dev/null || echo "batarya: okunamadi (/sensors/core yok)"
 import rclpy
 from vesc_msgs.msg import VescStateStamped
@@ -125,14 +129,40 @@ kaydet() {
     /imu/data /sbg/imu_data /sbg/ekf_quat /sbg/status /sbg/utc_time
   trap - INT
   echo "=== $isim kontrol ==="
-  local info bad=0 t n
-  info=$(ros2 bag info "$d/$isim" 2>/dev/null)
-  for t in /scan /sensors/core /paper/telemetry /pf/pose/odom /zed2/zed_node/imu/data /imu/data; do
-    n=$(echo "$info" | grep -E "Topic: $t \|" | grep -o 'Count: [0-9]*' | awk '{print $2}')
-    printf '  %-26s %s\n' "$t" "${n:-0}"
-    [ "${n:-0}" -gt 0 ] || bad=1
-  done
-  if [ $bad = 1 ]; then echo "!!! Bir topic 0 mesaj: bu kosuyu TEKRARLA."; else echo "OK"; fi
+  kayit_kontrol "$d/$isim"
+}
+
+# kayit_kontrol BAG_KLASORU: mesaj sayisi VE frekans (sure boyunca kesilen topic'i de yakalar).
+# Kosu tipi bag'den anlasilir: /mpc/state varsa MPC, /paper/telemetry varsa paper, ikisi de yoksa joystick.
+# 15 Aralik: eski kontrol /paper/telemetry ve SBG'yi her kosuda istedigi icin HER bag'de TEKRARLA yaziyordu;
+# gercek eksikler (/path yok, /localization/odom yok, sensorler yok) bu yuzden gozden kacti.
+kayit_kontrol() {
+  python3 - "$1" <<'PY'
+import re, subprocess, sys
+info = subprocess.run(['ros2', 'bag', 'info', sys.argv[1]], capture_output=True, text=True).stdout
+m = re.search(r'Duration:\s*([0-9.]+)s', info)
+dur = float(m.group(1)) if m else 0.0
+cnt = {t: int(n) for t, n in re.findall(r'Topic: (\S+) \| Type: \S+ \| Count: (\d+)', info)}
+n = lambda t: cnt.get(t, 0)
+# topic, beklenen Hz (0 = sadece >0 olsun), neden
+req = [('/scan', 9, 'lidar'), ('/sensors/core', 40, 'VESC'), ('/pf/pose/odom', 8, 'PF'), ('/zed2/zed_node/imu/data', 150, 'ZED IMU')]
+mod = 'MPC' if n('/mpc/state') else ('paper' if n('/paper/telemetry') else 'joystick/MPC-surmedi')
+if mod == 'MPC':
+    req += [('/path', 0, 'yol'), ('/localization/odom', 40, 'EKF (localization:=ekf ise)'), ('/mpc/state', 0, 'MPC durumu')]
+if mod == 'paper':
+    req += [('/paper/telemetry', 0, 'paper telemetri')]
+print('  sure %.1f s, kosu tipi: %s' % (dur, mod))
+bad = []
+for t, hz, why in req:
+    f = n(t) / dur if dur > 0 else 0.0
+    ok = n(t) > 0 and (hz == 0 or dur < 3 or f >= 0.8 * hz)
+    print('  %-26s %6d  %6.1f Hz %s' % (t, n(t), f, '' if ok else ' <-- EKSIK (%s%s)' % (why, ', beklenen ~%d Hz' % hz if hz else '')))
+    if not ok: bad.append(t)
+if mod.startswith('joystick') and n('/path') == 0:
+    print('  NOT: /path 0 ve /mpc/state 0. MPC kosusu idiyse ARAC SURMEDI: yol yayincisini (T5) kontrol et, TEKRARLA.')
+print('  SBG /imu/data %d (%s)' % (n('/imu/data'), 'var' if n('/imu/data') else 'yok, bilgi'))
+print('!!! EKSIK: %s -> bu kosuyu TEKRARLA.' % ' '.join(bad) if bad else 'OK')
+PY
 }
 
 # SBG Ellipse-N IMU surucusu (200 Hz, /imu/data ENU + /sbg/imu_data cihaz zamanli). Ayar: ~/sbg_ws/sbg_ellipse_n.yaml
