@@ -176,6 +176,7 @@ class MpcNode : public rclcpp::Node {
       have_speed_ = true;
     });
     armed_ = !require_arming_;
+    topics_ = "path " + path_topic + ", odometry " + odom_topic + ", VESC " + vesc_topic + ", speed " + speed_topic;
     watchdog_ = create_wall_timer(std::chrono::milliseconds(100), std::bind(&MpcNode::watchdog, this));
     report_ = create_wall_timer(std::chrono::seconds(5), std::bind(&MpcNode::report, this));
     RCLCPP_INFO(get_logger(),
@@ -264,6 +265,13 @@ class MpcNode : public rclcpp::Node {
     if (!ready) {
       last_step_ = t_arr;
       publish_stop();
+      if (armed_) {  // armed but standing still: say why (2026-12-15: three runs lost to a missing /path)
+        std::string why;
+        if (!ctrl_->has_path()) why += " no path;";
+        if (!fixed && !(have_v_ref_ && age(v_ref_wall_) < speed_timeout_)) why += " no target speed;";
+        if (!(have_speed_ && age(speed_wall_) < odom_timeout_)) why += " no VESC speed;";
+        warn_idle(why);
+      }
       return;
     }
     last_step_ = t_arr;
@@ -299,7 +307,15 @@ class MpcNode : public rclcpp::Node {
     pub_state_->publish(st);
   }
 
+  // throttled (2 s) "armed but not driving" diagnostics; logging only, the control is unchanged
+  void warn_idle(const std::string& why) {
+    if (age(last_idle_warn_) < 2.0) return;
+    last_idle_warn_ = SteadyClock::now();
+    RCLCPP_WARN(get_logger(), "ARMED but NOT driving:%s (topics: %s)", why.c_str(), topics_.c_str());
+  }
+
   void watchdog() {
+    if (armed_ && !have_odom_) warn_idle(" no odometry;");
     if (have_odom_ && age(last_odom_wall_) > odom_timeout_) {
       publish_stop();
       have_odom_ = false;
@@ -335,6 +351,8 @@ class MpcNode : public rclcpp::Node {
   double last_step_ = -1.0;
   double path_sig_[7] = {0, 0, 0, 0, 0, 0, 0};
   std::string path_frame_;
+  std::string topics_;
+  SteadyClock::time_point last_idle_warn_{};
   int stat_n_ = 0, stat_nc_ = 0;
   double stat_ms_sum_ = 0.0, stat_ms_max_ = 0.0, stat_it_sum_ = 0.0;
 };
